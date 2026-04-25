@@ -30,29 +30,34 @@ export interface ModelRouting {
   geminiModel?: string // Gemini 具体型号（默认 gemini-3.1-pro-preview）
 }
 
-// CCG 配置
+// CCG 配置（改造为纯 Codex 工具）
 export interface CcgConfig {
   general: {
     version: string
     language: SupportedLang
+    prefix: string              // 命令前缀（如 'zyh'）
     createdAt: string
   }
-  routing: ModelRouting
+  backend: {
+    engine: 'codex'             // 固定为 codex
+  }
   workflows: {
     installed: string[]
   }
   paths: {
-    commands: string
-    prompts: string
-    backup: string
+    configDir: string           // ~/.codex/.{prefix}/
+    commands: string            // ~/.codex/commands/{prefix}/
+    prompts: string             // ~/.codex/.{prefix}/prompts/
+    skills: string              // ~/.codex/.{prefix}/skills/
+    plans: string               // ~/.codex/.{prefix}/plans/
+    backup: string              // ~/.codex/.{prefix}/backup/
   }
-  mcp: {
-    provider: string
-    setup_url: string
+  mcp?: {
+    provider?: string
+    setup_url?: string
   }
-  performance?: {
-    liteMode?: boolean // 轻量模式：禁用 Web UI，更快响应
-    skipImpeccable?: boolean // 跳过 Impeccable 前端设计命令安装
+  performance: {
+    liteMode: boolean
   }
 }
 
@@ -72,15 +77,15 @@ export interface WorkflowConfig {
 // 初始化选项
 export interface InitOptions {
   lang?: SupportedLang
+  prefix?: string               // 命令前缀
   skipPrompt?: boolean
-  skipMcp?: boolean // 更新时跳过 MCP 配置
+  skipMcp?: boolean             // 更新时跳过 MCP 配置
   force?: boolean
   // 非交互模式参数
-  frontend?: string
-  backend?: string
-  mode?: CollaborationMode
   workflows?: string
   installDir?: string
+  liteMode?: boolean
+  mcpProvider?: string
 }
 
 // 安装结果

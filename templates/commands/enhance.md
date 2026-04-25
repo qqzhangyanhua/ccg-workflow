@@ -3,7 +3,7 @@ description: 内置 Prompt 增强，将模糊需求转化为结构化任务描�
 ---
 
 ## Usage
-`/ccg:enhance <PROMPT>`
+`$zyh-enhance <PROMPT>`
 
 ## Context
 - Original prompt: $ARGUMENTS

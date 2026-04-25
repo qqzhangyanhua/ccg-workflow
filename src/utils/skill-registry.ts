@@ -281,6 +281,7 @@ export async function installSkillCommands(
   commandsDir: string,
   existingCommandNames: Set<string>,
   skipCategories: SkillCategory[] = [],
+  namePrefix: string = '',
 ): Promise<string[]> {
   const invocableSkills = collectInvocableSkills(skillsTemplateDir)
     .filter(s => !skipCategories.includes(s.category))
@@ -288,12 +289,20 @@ export async function installSkillCommands(
 
   await fs.ensureDir(commandsDir)
 
+  // namePrefix 用于扁平结构：~/.codex/commands/{prefix}-{skill}.md
+  // 同时让 SKILL.md 路径指向带 prefix 的目录（installSkillFiles 已加前缀）
+  const fileNamePrefix = namePrefix ? `${namePrefix}-` : ''
+
   for (const skill of invocableSkills) {
     // Skip if a command with this name already exists in installer-data.ts
     if (existingCommandNames.has(skill.name)) continue
 
-    const content = generateCommandContent(skill, skillsInstallDir)
-    const cmdPath = join(commandsDir, `${skill.name}.md`)
+    // Skill 安装目录是带前缀的（installSkillFiles 复制时加了 prefix），生成命令时需要传入正确路径
+    const prefixedSkill = namePrefix
+      ? { ...skill, relPath: `${namePrefix}-${skill.relPath}` }
+      : skill
+    const content = generateCommandContent(prefixedSkill, skillsInstallDir)
+    const cmdPath = join(commandsDir, `${fileNamePrefix}${skill.name}.md`)
     await fs.writeFile(cmdPath, content, 'utf-8')
     generated.push(skill.name)
   }

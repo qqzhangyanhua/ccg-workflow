@@ -1,6 +1,6 @@
 // CCG - Claude + Codex + Gemini Multi-Model Collaboration System
 export * from './types'
-export { init } from './commands/init'
+export { initSimple as init } from './commands/init-simple'
 export { showMainMenu } from './commands/menu'
 export { update } from './commands/update'
 export { i18n, initI18n, changeLanguage } from './i18n'
@@ -8,9 +8,10 @@ export {
   readCcgConfig,
   writeCcgConfig,
   createDefaultConfig,
-  createDefaultRouting,
-  getCcgDir,
-  getConfigPath,
+  getConfigDir,
+  getCodexRoot,
+  detectInstalledPrefixes,
+  getCommandPrefix,
 } from './utils/config'
 export {
   getWorkflowConfigs,

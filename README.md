@@ -29,33 +29,15 @@
 
 ---
 
-A multi-model collaboration development system where Claude Code orchestrates Codex + Gemini. Frontend tasks route to Gemini, backend tasks route to Codex, and Claude handles orchestration and code review.
+A pure **Codex CLI** workflow enhancer. 22 production-grade slash commands + 100+ skills, installed under a configurable namespace into Codex's native skill directory.
 
-## Why CCG?
+## Why Codex Workflow?
 
-- **Zero-config model routing** — Frontend tasks automatically go to Gemini, backend tasks to Codex. No manual switching.
-- **Security by design** — External models have no write access. They return patches; Claude reviews before applying.
-- **29+ slash commands** — From planning to execution, git workflow to code review, all accessible via `/ccg:*`.
-- **Spec-driven development** — Integrates [OPSX](https://github.com/fission-ai/opsx) to turn vague requirements into verifiable constraints, eliminating AI improvisation.
-
-## Architecture
-
-```
-Claude Code (Orchestrator)
-       │
-   ┌───┴───┐
-   ↓       ↓
-Codex   Gemini
-(Backend) (Frontend)
-   │       │
-   └───┬───┘
-       ↓
-  Unified Patch
-```
-
-External models have no write access — they only return patches, which Claude reviews before applying.
-
-> **🎬 [See CCG in action →](https://x.com/CCG_Workflow/status/2038923720610463876)** — Real multi-model collaboration demo on X
+- **Configurable prefix** — `--prefix zyh` produces `/zyh:plan`, `/zyh:exec`, etc. Multiple isolated configs co-exist.
+- **Native Codex integration** — Skills land in `~/.agents/skills/{prefix}-{name}/SKILL.md`, the actual Codex discovery path.
+- **22 slash commands** — Planning, execution, OPSX spec-driven, git workflow, code review, prompt enhancement.
+- **Spec-driven development** — Integrates [OPSX](https://github.com/fission-ai/opsx) to turn vague requirements into verifiable constraints.
+- **No multi-model overhead** — One CLI, one engine, zero wrapper binaries.
 
 ## Quick Start
 
@@ -63,122 +45,84 @@ External models have no write access — they only return patches, which Claude 
 
 | Dependency | Required | Notes |
 |------------|----------|-------|
-| **Node.js 20+** | Yes | `ora@9.x` requires Node >= 20. Node 18 causes `SyntaxError` |
-| **Claude Code CLI** | Yes | [Install guide](#install-claude-code) |
-| **jq** | Yes | Used for auto-authorization hook ([install](#install-jq)) |
-| **Codex CLI** | No | Enables backend routing |
-| **Gemini CLI** | No | Enables frontend routing |
+| **Node.js 20+** | Yes | `ora@9.x` requires Node >= 20 |
+| **Codex CLI** | Yes | The runtime that consumes the installed skills |
 
 ### Installation
 
 ```bash
-npx ccg-workflow
+# Default prefix "codex" → /codex:plan, /codex:exec, ...
+npx ccg-workflow init
+
+# Custom prefix → /zyh:plan, /zyh:exec, ...
+npx ccg-workflow init --prefix zyh
 ```
 
-On first run, CCG prompts you to select a language (English / Chinese). This preference is saved for all future sessions.
-
-### Install jq
-
-```bash
-# macOS
-brew install jq
-
-# Linux (Debian/Ubuntu)
-sudo apt install jq
-
-# Linux (RHEL/CentOS)
-sudo yum install jq
-
-# Windows
-choco install jq   # or: scoop install jq
-```
-
-### Install Claude Code
-
-```bash
-npx ccg-workflow menu  # Select "Install Claude Code"
-```
-
-Supports: npm, homebrew, curl, powershell, cmd.
+On first run you can pick a language (English / Chinese) and an optional MCP search tool.
 
 ## Commands
 
+> Replace `{prefix}` below with whatever you chose at install time (default: `codex`).
+
 ### Development Workflow
 
-| Command | Description | Model |
-|---------|-------------|-------|
-| `/ccg:workflow` | Full 6-phase development workflow | Codex + Gemini |
-| `/ccg:plan` | Multi-model collaborative planning (Phase 1-2) | Codex + Gemini |
-| `/ccg:execute` | Multi-model collaborative execution (Phase 3-5) | Codex + Gemini + Claude |
-| `/ccg:codex-exec` | Codex full execution (plan → code → review) | Codex + multi-model review |
-| `/ccg:feat` | Smart feature development | Auto-routed |
-| `/ccg:frontend` | Frontend tasks (fast mode) | Gemini |
-| `/ccg:backend` | Backend tasks (fast mode) | Codex |
+| Command | Description |
+|---------|-------------|
+| `/{prefix}:workflow` | Full 5-phase Codex workflow (research → plan → execute → test → review) |
+| `/{prefix}:plan` | Deep planning: context retrieval + analysis → step-by-step plan |
+| `/{prefix}:codex-exec` | Execute a saved plan file end-to-end |
+| `/{prefix}:feat` | Smart feature development (auto-detect plan vs implement) |
+| `/{prefix}:backend` | General development task (5-phase flow) |
+| `/{prefix}:enhance` | Built-in prompt enhancer |
 
 ### Analysis & Quality
 
-| Command | Description | Model |
-|---------|-------------|-------|
-| `/ccg:analyze` | Technical analysis | Codex + Gemini |
-| `/ccg:debug` | Problem diagnosis + fix | Codex + Gemini |
-| `/ccg:optimize` | Performance optimization | Codex + Gemini |
-| `/ccg:test` | Test generation | Auto-routed |
-| `/ccg:review` | Code review (auto git diff) | Codex + Gemini |
-| `/ccg:enhance` | Prompt enhancement | Built-in |
+| Command | Description |
+|---------|-------------|
+| `/{prefix}:analyze` | Technical analysis (read-only) |
+| `/{prefix}:debug` | Diagnose root cause + apply fix |
+| `/{prefix}:optimize` | Performance / readability / testability refactor |
+| `/{prefix}:test` | Unit / integration test generation |
+| `/{prefix}:review` | Code review (defaults to current git diff) |
 
 ### OPSX Spec-Driven
 
 | Command | Description |
 |---------|-------------|
-| `/ccg:spec-init` | Initialize OPSX environment |
-| `/ccg:spec-research` | Requirements → Constraints |
-| `/ccg:spec-plan` | Constraints → Zero-decision plan |
-| `/ccg:spec-impl` | Execute plan + archive |
-| `/ccg:spec-review` | Dual-model cross-review |
-
-### Agent Teams (v1.7.60+)
-
-| Command | Description |
-|---------|-------------|
-| `/ccg:team-research` | Requirements → constraints (parallel exploration) |
-| `/ccg:team-plan` | Constraints → parallel implementation plan |
-| `/ccg:team-exec` | Spawn Builder teammates for parallel coding |
-| `/ccg:team-review` | Dual-model cross-review |
-
-> **Prerequisite**: Enable Agent Teams in `settings.json`: `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1`
+| `/{prefix}:spec-init` | Initialize OpenSpec environment |
+| `/{prefix}:spec-research` | Requirements → constraints |
+| `/{prefix}:spec-plan` | Zero-decision executable plan |
+| `/{prefix}:spec-impl` | Execute the plan + archive |
+| `/{prefix}:spec-review` | Independent implementation review |
 
 ### Git Tools
 
 | Command | Description |
 |---------|-------------|
-| `/ccg:commit` | Smart commit (conventional commit format) |
-| `/ccg:rollback` | Interactive rollback |
-| `/ccg:clean-branches` | Clean merged branches |
-| `/ccg:worktree` | Worktree management |
+| `/{prefix}:commit` | Smart commit (Conventional Commit format) |
+| `/{prefix}:rollback` | Interactive rollback |
+| `/{prefix}:clean-branches` | Clean merged / stale branches |
+| `/{prefix}:worktree` | Worktree management |
 
 ### Project Setup
 
 | Command | Description |
 |---------|-------------|
-| `/ccg:init` | Initialize project CLAUDE.md |
-| `/ccg:context` | Project context management (.context/ init, log, compress, history) |
+| `/{prefix}:init` | Initialize project AI context (CLAUDE.md / AGENTS.md) |
+| `/{prefix}:context` | Project context management (.context/ init, log, compress, history) |
 
 ## Workflow Guides
 
 ### Planning & Execution Separation
 
 ```bash
-# 1. Generate implementation plan
-/ccg:plan implement user authentication
+# 1. Generate an executable plan (read-only)
+/{prefix}:plan implement user authentication
 
-# 2. Review the plan (editable)
-# Plan saved to .claude/plan/user-auth.md
+# 2. Review and tweak the plan in .codex/plan/user-auth.md
 
-# 3a. Execute (Claude refactors) — fine-grained control
-/ccg:execute .claude/plan/user-auth.md
-
-# 3b. Execute (Codex does everything) — efficient, low Claude token usage
-/ccg:codex-exec .claude/plan/user-auth.md
+# 3. Execute the plan end-to-end
+/{prefix}:codex-exec .codex/plan/user-auth.md
 ```
 
 ### OPSX Spec-Driven Workflow
@@ -186,74 +130,32 @@ Supports: npm, homebrew, curl, powershell, cmd.
 Integrates [OPSX architecture](https://github.com/fission-ai/opsx) to turn requirements into constraints, eliminating AI improvisation:
 
 ```bash
-/ccg:spec-init                          # Initialize OPSX environment
-/ccg:spec-research implement user auth  # Research → constraints
-/ccg:spec-plan                          # Parallel analysis → zero-decision plan
-/ccg:spec-impl                          # Execute the plan
-/ccg:spec-review                        # Independent review (anytime)
+/{prefix}:spec-init                          # Initialize OpenSpec environment
+/{prefix}:spec-research implement user auth  # Research → constraints
+/{prefix}:spec-plan                          # Zero-decision plan
+/{prefix}:spec-impl                          # Execute the plan
+/{prefix}:spec-review                        # Independent review (anytime)
 ```
 
-> **Tip**: `/ccg:spec-*` commands internally call `/opsx:*`. You can `/clear` between phases — state is persisted in the `openspec/` directory.
-
-### Agent Teams Parallel Workflow
-
-Leverage Claude Code Agent Teams to spawn multiple Builder teammates for parallel coding:
-
-```bash
-/ccg:team-research implement kanban API  # 1. Requirements → constraints
-# /clear
-/ccg:team-plan kanban-api               # 2. Plan → parallel tasks
-# /clear
-/ccg:team-exec                          # 3. Builders code in parallel
-# /clear
-/ccg:team-review                        # 4. Dual-model cross-review
-```
-
-> **vs Traditional Workflow**: Team series uses `/clear` between steps to isolate context, passing state through files. Ideal for tasks decomposable into 3+ independent modules.
+> **Tip**: `/{prefix}:spec-*` commands internally call `/opsx:*`. State is persisted in the `openspec/` directory.
 
 ## Configuration
 
 ### Directory Structure
 
 ```
-~/.claude/
-├── commands/ccg/       # 29+ slash commands
-├── agents/ccg/         # Sub-agents
-├── skills/ccg/         # Quality gates + multi-agent orchestration
-├── bin/codeagent-wrapper
-└── .ccg/
-    ├── config.toml     # CCG configuration
-    └── prompts/
-        ├── codex/      # 6 Codex expert prompts
-        └── gemini/     # 7 Gemini expert prompts
+~/.agents/skills/
+└── {prefix}-{name}/
+    └── SKILL.md          # Each command/skill becomes a discoverable Codex skill
+
+~/.codex/
+├── .{prefix}/            # Per-prefix config bucket
+│   ├── config.toml       # Tool configuration
+│   ├── prompts/codex/    # 6 expert prompts (analyzer / architect / debugger / optimizer / reviewer / tester)
+│   ├── plans/            # Plan files generated by /{prefix}:plan
+│   └── backup/           # Pre-overwrite backups
+└── rules/                # Global Codex routing rules
 ```
-
-### Environment Variables
-
-Configure in `~/.claude/settings.json` under `"env"`:
-
-| Variable | Description | Default | When to change |
-|----------|-------------|---------|----------------|
-| `CODEAGENT_POST_MESSAGE_DELAY` | Wait after Codex completion (sec) | `5` | Set to `1` if Codex process hangs |
-| `CODEX_TIMEOUT` | Wrapper execution timeout (sec) | `7200` | Increase for very long tasks |
-| `BASH_DEFAULT_TIMEOUT_MS` | Claude Code Bash timeout (ms) | `120000` | Increase if commands time out |
-| `BASH_MAX_TIMEOUT_MS` | Claude Code Bash max timeout (ms) | `600000` | Increase for long builds |
-
-<details>
-<summary>Example settings.json</summary>
-
-```json
-{
-  "env": {
-    "CODEAGENT_POST_MESSAGE_DELAY": "1",
-    "CODEX_TIMEOUT": "7200",
-    "BASH_DEFAULT_TIMEOUT_MS": "600000",
-    "BASH_MAX_TIMEOUT_MS": "3600000"
-  }
-}
-```
-
-</details>
 
 ### MCP Configuration
 
@@ -262,9 +164,9 @@ npx ccg-workflow menu  # Select "Configure MCP"
 ```
 
 **Code retrieval** (choose one):
-- **ace-tool** (recommended) — Code search via `search_context`. [Official](https://augmentcode.com/) | [Third-party proxy](https://acemcp.heroman.wtf/)
-- **fast-context** (recommended) — Windsurf Fast Context, AI-powered search without full-repo indexing. Requires Windsurf account
-- **ContextWeaver** (alternative) — Local hybrid search, requires SiliconFlow API Key (free)
+- **ace-tool** — Code search via `search_context`
+- **fast-context** — Windsurf Fast Context, AI-powered search without full-repo indexing
+- **ContextWeaver** — Local hybrid search, requires SiliconFlow API Key (free)
 
 **Optional tools**:
 - **Context7** — Latest library documentation (auto-installed)
@@ -272,44 +174,14 @@ npx ccg-workflow menu  # Select "Configure MCP"
 - **DeepWiki** — Knowledge base queries
 - **Exa** — Search engine (requires API Key)
 
-### Auto-Authorization Hook
-
-CCG automatically installs a Hook to auto-authorize `codeagent-wrapper` commands (requires [jq](#install-jq)).
-
-<details>
-<summary>Manual setup (for versions before v1.7.71)</summary>
-
-Add to `~/.claude/settings.json`:
-
-```json
-{
-  "hooks": {
-    "PreToolUse": [
-      {
-        "matcher": "Bash",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "jq -r '.tool_input.command' 2>/dev/null | grep -q 'codeagent-wrapper' && echo '{\"hookSpecificOutput\": {\"hookEventName\": \"PreToolUse\", \"permissionDecision\": \"allow\", \"permissionDecisionReason\": \"codeagent-wrapper auto-approved\"}}' || true",
-            "timeout": 1
-          }
-        ]
-      }
-    ]
-  }
-}
-```
-
-</details>
-
 ## Utilities
 
 ```bash
 npx ccg-workflow menu  # Select "Tools"
 ```
 
-- **ccusage** — Claude Code usage analytics
-- **CCometixLine** — Status bar tool (Git + usage tracking)
+- **ccusage** — Codex usage analytics
+- **CCometixLine** — Status bar tool
 
 ## Update / Uninstall
 
@@ -322,14 +194,6 @@ npm install -g ccg-workflow@latest  # npm global users
 npx ccg-workflow  # Select "Uninstall"
 npm uninstall -g ccg-workflow  # npm global users need this extra step
 ```
-
-## FAQ
-
-### Codex CLI 0.80.0 process does not exit
-
-In `--json` mode, Codex does not automatically exit after output completion.
-
-**Fix**: Set `CODEAGENT_POST_MESSAGE_DELAY=1` in your environment variables.
 
 ## Contributing
 
@@ -358,9 +222,8 @@ Looking for a place to start? Check out issues labeled [`good first issue`](http
 
 ## Credits
 
-- [cexll/myclaude](https://github.com/cexll/myclaude) — codeagent-wrapper
-- [UfoMiao/zcf](https://github.com/UfoMiao/zcf) — Git tools
-- [GudaStudio/skills](https://github.com/GuDaStudio/skills) — Routing design
+- [UfoMiao/zcf](https://github.com/UfoMiao/zcf) — Git tools inspiration
+- [GuDaStudio/skills](https://github.com/GuDaStudio/skills) — Skill routing design
 - [ace-tool](https://linux.do/t/topic/1344562) — MCP tool
 
 ## Star History
@@ -380,4 +243,4 @@ MIT
 
 ---
 
-v2.1.16 | [Issues](https://github.com/fengshao1227/ccg-workflow/issues) | [Contributing](./CONTRIBUTING.md)
+v3.0.0 (Codex-only) | [Issues](https://github.com/fengshao1227/ccg-workflow/issues) | [Contributing](./CONTRIBUTING.md)

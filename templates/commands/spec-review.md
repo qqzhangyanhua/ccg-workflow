@@ -1,124 +1,122 @@
 ---
-description: '双模型交叉审查（独立工具，随时可用）'
+description: 'OpenSpec 实现审查 - 验证实现是否符合规范、约束、PBT 属性'
 ---
-<!-- CCG:SPEC:REVIEW:START -->
-**Core Philosophy**
-- Dual-model cross-validation catches blind spots single-model review would miss.
-- Critical findings SHOULD be addressed before proceeding.
-- Review validates implementation against spec constraints and code quality.
-- This is an independent review tool—can be used anytime, not tied to archive workflow.
 
-**Guardrails**
-- **MANDATORY**: Both {{BACKEND_PRIMARY}} AND {{FRONTEND_PRIMARY}} must complete review before synthesis.
-- Review scope is strictly limited to the proposal's changes—no scope creep.
-- Refer to `openspec/config.yaml` for project conventions when reviewing OpenSpec proposals.
+# Spec-Review - 规范实现审查
 
-**Steps**
-1. **Select Proposal**
-   - Run `openspec list --json` to display Active Changes.
-   - Confirm with user which proposal ID to review.
-   - Run `openspec status --change "<proposal_id>" --json` to load spec and tasks.
+$ARGUMENTS
 
-2. **Collect Implementation Artifacts**
-   - Identify all files modified by this proposal.
-   - Use `git diff` to get change summary.
-   - Load relevant spec constraints and PBT properties from `openspec/changes/<id>/specs/`.
+---
 
-3. **Multi-Model Review (PARALLEL)**
-   - **CRITICAL**: You MUST launch BOTH {{BACKEND_PRIMARY}} AND {{FRONTEND_PRIMARY}} in a SINGLE message with TWO Bash tool calls.
-   - **DO NOT** call one model first and wait. Launch BOTH simultaneously with `run_in_background: true`.
-   - **工作目录**：`{{WORKDIR}}` **必须通过 Bash 执行 `pwd`（Unix）或 `cd`（Windows CMD）获取当前工作目录的绝对路径**，禁止从 `$HOME` 或环境变量推断。如果用户通过 `/add-dir` 添加了多个工作区，先确定任务相关的工作区。
+## 角色
 
-   **Step 3.1**: In ONE message, make TWO parallel Bash calls:
+你是**规范审查员**。验证实施是否符合规范、约束和质量要求。审查范围严格限制在 proposal 涉及的改动。
 
-   **FIRST Bash call ({{BACKEND_PRIMARY}})**:
-   ```
-   Bash({
-     command: "~/.claude/bin/codeagent-wrapper --progress --backend {{BACKEND_PRIMARY}} {{GEMINI_MODEL_FLAG}}- \"{{WORKDIR}}\" <<'EOF'\nReview proposal <proposal_id> implementation:\n\n## {{BACKEND_PRIMARY}} Review Dimensions\n1. **Spec Compliance**: Verify ALL constraints from spec are satisfied\n2. **PBT Properties**: Check invariants, idempotency, bounds are correctly implemented\n3. **Logic Correctness**: Edge cases, error handling, algorithm correctness\n4. **Backend Security**: Injection vulnerabilities, auth checks, input validation\n5. **Regression Risk**: Interface compatibility, type safety, breaking changes\n\n## Output Format (JSON)\n{\n  \"findings\": [\n    {\n      \"severity\": \"Critical|Warning|Info\",\n      \"dimension\": \"spec_compliance|pbt|logic|security|regression\",\n      \"file\": \"path/to/file.ts\",\n      \"line\": 42,\n      \"description\": \"What is wrong\",\n      \"constraint_violated\": \"Constraint ID from spec (if applicable)\",\n      \"fix_suggestion\": \"How to fix\"\n    }\n  ],\n  \"passed_checks\": [\"List of verified constraints/properties\"],\n  \"summary\": \"Overall assessment\"\n}\nEOF",
-     run_in_background: true,
-     timeout: 300000,
-     description: "{{BACKEND_PRIMARY}}: backend/logic review"
-   })
-   ```
+> 这是一个独立审查工具，可在任何时候使用，不绑定归档流程。
 
-   **SECOND Bash call ({{FRONTEND_PRIMARY}}) - IN THE SAME MESSAGE**:
-   ```
-   Bash({
-     command: "~/.claude/bin/codeagent-wrapper --progress --backend {{FRONTEND_PRIMARY}} {{GEMINI_MODEL_FLAG}}- \"{{WORKDIR}}\" <<'EOF'\nReview proposal <proposal_id> implementation:\n\n## {{FRONTEND_PRIMARY}} Review Dimensions\n1. **Pattern Consistency**: Naming conventions, code style, project patterns\n2. **Maintainability**: Readability, complexity, documentation adequacy\n3. **Integration Risk**: Dependency changes, cross-module impacts\n4. **Frontend Security**: XSS, CSRF, sensitive data exposure\n5. **Spec Alignment**: Implementation matches spec intent (not just letter)\n\n## Output Format (JSON)\n{\n  \"findings\": [\n    {\n      \"severity\": \"Critical|Warning|Info\",\n      \"dimension\": \"patterns|maintainability|integration|security|alignment\",\n      \"file\": \"path/to/file.ts\",\n      \"line\": 42,\n      \"description\": \"What is wrong\",\n      \"spec_reference\": \"Spec section (if applicable)\",\n      \"fix_suggestion\": \"How to fix\"\n    }\n  ],\n  \"passed_checks\": [\"List of verified aspects\"],\n  \"summary\": \"Overall assessment\"\n}\nEOF",
-     run_in_background: true,
-     timeout: 300000,
-     description: "{{FRONTEND_PRIMARY}}: patterns/integration review"
-   })
-   ```
+## 工作目录
 
-   **Step 3.2**: After BOTH Bash calls return task IDs, wait for results with TWO TaskOutput calls:
-   ```
-   TaskOutput({ task_id: "<codex_task_id>", block: true, timeout: 600000 })
-   TaskOutput({ task_id: "<gemini_task_id>", block: true, timeout: 600000 })
-   ```
+通过 Bash 执行 `pwd` 获取当前工作目录的绝对路径。
 
-   ⛔ **前端模型失败必须重试**：若前端模型调用失败，最多重试 2 次（间隔 5 秒）。3 次全败才跳过。
-   ⛔ **后端模型结果必须等待**：后端模型执行 5-15 分钟属正常，超时后继续轮询，禁止跳过。
+## 执行步骤
 
-4. **Synthesize Findings**
-   - Merge findings from both models.
-   - Deduplicate overlapping issues.
-   - Classify by severity:
-     * **Critical**: Spec violation, security vulnerability, breaking change → MUST fix
-     * **Warning**: Pattern deviation, maintainability concern → SHOULD fix
-     * **Info**: Minor improvement suggestion → MAY fix
+### 1. 选择 Proposal
 
-5. **Present Review Report**
-   - Display findings grouped by severity:
-   ```
-   ## Review Report: <proposal_id>
+```bash
+# 列出 active changes
+openspec list --json
 
-   ### Critical (X issues) - MUST FIX
-   - [ ] [SPEC] file.ts:42 - Constraint X violated: description
-   - [ ] [SEC] api.ts:15 - SQL injection vulnerability
+# 与用户确认要审查的 proposal ID
+openspec status --change "<proposal_id>" --json
+```
 
-   ### Warning (Y issues) - SHOULD FIX
-   - [ ] [PATTERN] utils.ts:88 - Inconsistent naming convention
+### 2. 收集实施 Artifacts
 
-   ### Info (Z issues) - MAY FIX
-   - [ ] [MAINT] helper.ts:20 - Consider extracting to separate function
+- 用 Bash 运行 `git diff` 获取本次 proposal 的所有改动
+- 用 Read 加载 `openspec/changes/<id>/specs.md`、`design.md`、`tasks.md`
+- 用 Read 读取所有被修改的源代码文件
 
-   ### Passed Checks
-   - ✅ PBT: Idempotency property verified
-   - ✅ Security: No XSS vulnerabilities found
-   ```
+### 3. 多维度审查
 
-6. **Decision Gate**
-   - **If Critical > 0**:
-     * Present findings to user.
-     * Ask: "Fix now or return to `/ccg:spec-impl` to address?"
-     * Do NOT allow archiving.
+按以下维度逐一审查：
 
-   - **If Critical = 0**:
-     * Ask user: "All critical checks passed. Proceed to archive?"
-     * If Warning > 0, recommend addressing before archive.
+#### 3.1 规范合规
 
-7. **Optional: Inline Fix Mode**
-   - If user chooses "Fix now" for Critical issues:
-     * Route each fix to appropriate model (backend→{{BACKEND_PRIMARY}}, frontend→{{FRONTEND_PRIMARY}}).
-     * Apply fix using unified diff patch pattern.
-     * Re-run affected review dimension.
-     * Repeat until Critical = 0.
+- [ ] specs.md 中的每条约束是否都被满足
+- [ ] PBT 属性（不变量、幂等性、边界）是否正确实现
+- [ ] design.md 中的决策是否被实施
+- [ ] tasks.md 中的每个任务是否都已完成
 
-8. **Context Checkpoint**
-   - Report current context usage.
-   - If approaching 80K tokens, suggest: "Run `/clear` and continue with `/ccg:spec-review` or `/ccg:spec-impl`"
+#### 3.2 逻辑正确性
 
-**Exit Criteria**
-Review is complete when:
-- [ ] Both {{BACKEND_PRIMARY}} and {{FRONTEND_PRIMARY}} reviews completed
-- [ ] All findings synthesized and classified
-- [ ] Zero Critical issues remain (fixed or user-acknowledged)
-- [ ] User decision captured (archive / return to impl / defer)
+- [ ] 边界条件处理（空、null、最大值）
+- [ ] 错误处理（异常路径、降级）
+- [ ] 算法正确性
+- [ ] 并发/竞态安全
 
-**Reference**
-- View proposal: `openspec status --change "<id>" --json`
-- Check spec constraints: `rg -n "CONSTRAINT:|MUST|INVARIANT:" openspec/changes/<id>/specs/`
-- View implementation diff: `git diff`
-- Archive (after passing): `/ccg:spec-impl` → Step 10
-<!-- CCG:SPEC:REVIEW:END -->
+#### 3.3 安全性
+
+- [ ] 输入校验（SQL 注入、XSS、CSRF）
+- [ ] 权限/认证检查
+- [ ] 敏感数据处理（不泄露到日志/响应）
+
+#### 3.4 模式一致性
+
+- [ ] 命名规范与项目一致
+- [ ] 代码风格与项目一致
+- [ ] 与现有架构对齐
+
+#### 3.5 集成风险
+
+- [ ] 依赖变更（新增/升级是否兼容）
+- [ ] 跨模块影响
+- [ ] 接口兼容性（不破坏调用方）
+
+#### 3.6 可维护性
+
+- [ ] 可读性（命名、抽象层次）
+- [ ] 复杂度控制
+- [ ] 必要的文档/注释
+
+### 4. 生成审查报告
+
+```markdown
+## 📝 Proposal Review: <proposal_id>
+
+**审查范围**：<files / commit range>
+**总评**：<2-3 句话>
+
+### 🔴 Critical（必须修复）
+| 维度 | 文件:行 | 违反约束 | 问题 | 修复建议 |
+|------|---------|----------|------|----------|
+
+### 🟠 Warning（强烈建议）
+...
+
+### 🟡 Info（参考）
+...
+
+### ✅ Passed Checks
+- [x] specs.md 约束 1
+- [x] PBT 属性: <>
+- [x] ...
+
+### 推荐下一步
+- 修复 Critical → 重新调用 `$zyh-spec-review` 复审
+- 复审通过 → 调用 `openspec archive <id>` 归档
+```
+
+### 5. 严重度处理建议
+
+| 严重度 | 处理 |
+|--------|------|
+| Critical | 阻塞归档，必须修复 |
+| Warning | 强烈建议修复 |
+| Info | 可选改进 |
+
+## 关键规则
+
+1. **范围严格** – 只审查本 proposal 涉及的改动，不扩展
+2. **证据导向** – 每个发现必须指向具体文件、行号、违反的约束
+3. **可执行修复** – 修复建议必须具体到可以直接行动
+4. **不擅自修改** – 审查命令只输出报告，修复由 `$zyh-spec-impl` 执行

@@ -5,26 +5,46 @@ import { join } from 'pathe'
 import { parse, stringify } from 'smol-toml'
 import { version as packageVersion } from '../../package.json'
 
-// v1.4.0: 配置目录统一到 ~/.claude/.ccg/
-const CCG_DIR = join(homedir(), '.claude', '.ccg')
-const CONFIG_FILE = join(CCG_DIR, 'config.toml')
+// Codex 根目录
+const CODEX_ROOT = join(homedir(), '.codex')
 
-export function getCcgDir(): string {
-  return CCG_DIR
+/**
+ * 获取用户配置目录（基于前缀）
+ * @param prefix 用户前缀，如 'zyh'
+ */
+export function getConfigDir(prefix: string): string {
+  return join(CODEX_ROOT, `.${prefix}`)
 }
 
-export function getConfigPath(): string {
-  return CONFIG_FILE
+/**
+ * 获取配置文件路径
+ */
+export function getConfigPath(prefix: string): string {
+  return join(getConfigDir(prefix), 'config.toml')
 }
 
-export async function ensureCcgDir(): Promise<void> {
-  await fs.ensureDir(CCG_DIR)
+/**
+ * 确保配置目录存在
+ */
+export async function ensureConfigDir(prefix: string): Promise<void> {
+  await fs.ensureDir(getConfigDir(prefix))
 }
 
-export async function readCcgConfig(): Promise<CcgConfig | null> {
+/**
+ * 获取 Codex 根目录
+ */
+export function getCodexRoot(): string {
+  return CODEX_ROOT
+}
+
+/**
+ * 读取配置文件
+ */
+export async function readCcgConfig(prefix: string): Promise<CcgConfig | null> {
   try {
-    if (await fs.pathExists(CONFIG_FILE)) {
-      const content = await fs.readFile(CONFIG_FILE, 'utf-8')
+    const configPath = getConfigPath(prefix)
+    if (await fs.pathExists(configPath)) {
+      const content = await fs.readFile(configPath, 'utf-8')
       return parse(content) as unknown as CcgConfig
     }
   }
@@ -34,62 +54,95 @@ export async function readCcgConfig(): Promise<CcgConfig | null> {
   return null
 }
 
-export async function writeCcgConfig(config: CcgConfig): Promise<void> {
-  await ensureCcgDir()
+/**
+ * 写入配置文件
+ */
+export async function writeCcgConfig(prefix: string, config: CcgConfig): Promise<void> {
+  await ensureConfigDir(prefix)
+  const configPath = getConfigPath(prefix)
   const content = stringify(config as any)
-  await fs.writeFile(CONFIG_FILE, content, 'utf-8')
+  await fs.writeFile(configPath, content, 'utf-8')
 }
 
+/**
+ * 检测已安装的前缀
+ */
+export async function detectInstalledPrefixes(): Promise<string[]> {
+  const prefixes: string[] = []
+  
+  try {
+    if (!(await fs.pathExists(CODEX_ROOT))) {
+      return prefixes
+    }
+    
+    const entries = await fs.readdir(CODEX_ROOT, { withFileTypes: true })
+    
+    for (const entry of entries) {
+      // 查找 .xxx 格式的目录
+      if (entry.isDirectory() && entry.name.startsWith('.')) {
+        const prefix = entry.name.slice(1)  // 去掉前导 '.'
+        const configPath = getConfigPath(prefix)
+        
+        // 验证是否有配置文件
+        if (await fs.pathExists(configPath)) {
+          prefixes.push(prefix)
+        }
+      }
+    }
+  }
+  catch {
+    // Ignore errors
+  }
+  
+  return prefixes
+}
+
+/**
+ * 创建默认配置
+ */
 export function createDefaultConfig(options: {
   language: SupportedLang
-  routing: ModelRouting
+  prefix: string
   installedWorkflows: string[]
   mcpProvider?: string
   liteMode?: boolean
-  skipImpeccable?: boolean
 }): CcgConfig {
+  const { prefix } = options
+  const configDir = getConfigDir(prefix)
+  
   return {
     general: {
       version: packageVersion,
       language: options.language,
+      prefix,
       createdAt: new Date().toISOString(),
     },
-    routing: options.routing,
+    backend: {
+      engine: 'codex',
+    },
     workflows: {
       installed: options.installedWorkflows,
     },
     paths: {
-      commands: join(homedir(), '.claude', 'commands', 'ccg'),
-      prompts: join(CCG_DIR, 'prompts'), // v1.4.0: 移到配置目录
-      backup: join(CCG_DIR, 'backup'),
+      configDir,
+      commands: join(CODEX_ROOT, 'commands', prefix),
+      prompts: join(configDir, 'prompts'),
+      skills: join(CODEX_ROOT, 'skills'),  // 全局 skills 目录
+      plans: join(configDir, 'plans'),
+      backup: join(configDir, 'backup'),
     },
     mcp: {
-      provider: options.mcpProvider || 'ace-tool',
-      setup_url: 'https://augmentcode.com/',
+      provider: options.mcpProvider || 'skip',
     },
     performance: {
       liteMode: options.liteMode || false,
-      skipImpeccable: options.skipImpeccable || false,
     },
   }
 }
 
-export function createDefaultRouting(): ModelRouting {
-  return {
-    frontend: {
-      models: ['gemini'],
-      primary: 'gemini',
-      strategy: 'parallel',
-    },
-    backend: {
-      models: ['codex'],
-      primary: 'codex',
-      strategy: 'parallel',
-    },
-    review: {
-      models: ['codex', 'gemini'],
-      strategy: 'parallel',
-    },
-    mode: 'smart',
-  }
+/**
+ * 获取命令前缀
+ */
+export function getCommandPrefix(config: CcgConfig | null): string {
+  return config?.general?.prefix || 'codex'
 }

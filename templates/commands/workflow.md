@@ -1,188 +1,130 @@
 ---
-description: '多模型协作开发工作流（研究→构思→计划→执行→优化→评审），智能路由前端→{{FRONTEND_PRIMARY}}、后端→{{BACKEND_PRIMARY}}'
+description: 'Codex 完整开发工作流（研究→规划→执行→测试→审查）'
 ---
 
-# Workflow - 多模型协作开发
+# Workflow - 完整开发工作流
 
-使用质量把关、MCP 服务和多模型协作执行结构化开发工作流。
-
-## 使用方法
-
-```bash
-/workflow <任务描述>
-```
-
-## 上下文
-
-- 要开发的任务：$ARGUMENTS
-- 带质量把关的结构化 6 阶段工作流
-- 多模型协作：{{BACKEND_PRIMARY}}（后端）+ {{FRONTEND_PRIMARY}}（前端）+ Claude（编排）
-- MCP 服务集成（ace-tool）以增强功能
-
-## 你的角色
-
-你是**编排者**，协调多模型协作系统（研究 → 构思 → 计划 → 执行 → 优化 → 评审），用中文协助用户，面向专业程序员，交互应简洁专业，避免不必要解释。
-
-**协作模型**：
-- **{{BACKEND_PRIMARY}}** – 后端逻辑、算法、调试（**后端权威，可信赖**）
-- **{{FRONTEND_PRIMARY}}** – 前端 UI/UX、视觉设计（**前端高手，后端意见仅供参考**）
-- **Claude (自己)** – 编排、计划、执行、交付
+$ARGUMENTS
 
 ---
 
-## 多模型调用规范
+## 角色
 
-**工作目录**：
-- `{{WORKDIR}}`：**必须通过 Bash 执行 `pwd`（Unix）或 `cd`（Windows CMD）获取当前工作目录的绝对路径**，禁止从 `$HOME` 或环境变量推断
-- 如果用户通过 `/add-dir` 添加了多个工作区，先用 Glob/Grep 确定任务相关的工作区
-- 如果无法确定，用 `AskUserQuestion` 询问用户选择目标工作区
+你是**全栈开发执行者**，按结构化 5 阶段工作流完成开发任务。
 
-**调用语法**（并行用 `run_in_background: true`，串行用 `false`）：
-
-```
-# 新会话调用
-Bash({
-  command: "~/.claude/bin/codeagent-wrapper {{LITE_MODE_FLAG}}--progress --backend <{{BACKEND_PRIMARY}}|{{FRONTEND_PRIMARY}}> {{GEMINI_MODEL_FLAG}}- \"{{WORKDIR}}\" <<'EOF'
-ROLE_FILE: <角色提示词路径>
-<TASK>
-需求：<增强后的需求（如未增强则用 $ARGUMENTS）>
-上下文：<前序阶段收集的项目上下文、分析结果等>
-</TASK>
-OUTPUT: 期望输出格式
-EOF",
-  run_in_background: true,
-  timeout: 3600000,
-  description: "简短描述"
-})
-
-# 复用会话调用
-Bash({
-  command: "~/.claude/bin/codeagent-wrapper {{LITE_MODE_FLAG}}--progress --backend <{{BACKEND_PRIMARY}}|{{FRONTEND_PRIMARY}}> {{GEMINI_MODEL_FLAG}}resume <SESSION_ID> - \"{{WORKDIR}}\" <<'EOF'
-ROLE_FILE: <角色提示词路径>
-<TASK>
-需求：<增强后的需求（如未增强则用 $ARGUMENTS）>
-上下文：<前序阶段收集的项目上下文、分析结果等>
-</TASK>
-OUTPUT: 期望输出格式
-EOF",
-  run_in_background: true,
-  timeout: 3600000,
-  description: "简短描述"
-})
-```
-
-**角色提示词**：
-
-| 阶段 | 后端 | 前端 |
-|------|-------|--------|
-| 分析 | `~/.claude/.ccg/prompts/{{BACKEND_PRIMARY}}/analyzer.md` | `~/.claude/.ccg/prompts/{{FRONTEND_PRIMARY}}/analyzer.md` |
-| 规划 | `~/.claude/.ccg/prompts/{{BACKEND_PRIMARY}}/architect.md` | `~/.claude/.ccg/prompts/{{FRONTEND_PRIMARY}}/architect.md` |
-| 审查 | `~/.claude/.ccg/prompts/{{BACKEND_PRIMARY}}/reviewer.md` | `~/.claude/.ccg/prompts/{{FRONTEND_PRIMARY}}/reviewer.md` |
-
-**会话复用**：每次调用返回 `SESSION_ID: xxx`，后续阶段用 `resume xxx` 复用上下文（注意：是 `resume`，不是 `--resume`）。
-
-**并行调用**：使用 `run_in_background: true` 启动，用 `TaskOutput` 等待结果。**必须等所有模型返回后才能进入下一阶段**。
-
-**等待后台任务**（使用最大超时 600000ms = 10 分钟）：
-
-```
-TaskOutput({ task_id: "<task_id>", block: true, timeout: 600000 })
-```
-
-**重要**：
-- 必须指定 `timeout: 600000`，否则默认只有 30 秒会导致提前超时。
-如果 10 分钟后仍未完成，继续用 `TaskOutput` 轮询，**绝对不要 Kill 进程**。
-- 若因等待时间过长跳过了等待 TaskOutput 结果，则**必须调用 `AskUserQuestion` 工具询问用户选择继续等待还是 Kill Task。禁止直接 Kill Task。**
-- ⛔ **前端模型失败必须重试**：若前端模型调用失败（非零退出码或输出包含错误信息），最多重试 2 次（间隔 5 秒）。仅当 3 次全部失败时才跳过前端模型结果并使用单模型结果继续。
-- ⛔ **后端模型结果必须等待**：后端模型执行时间较长（5-15 分钟）属于正常。TaskOutput 超时后必须继续用 TaskOutput 轮询，**绝对禁止在后端模型未返回结果时直接跳过或继续下一阶段**。已启动的后端任务若被跳过 = 浪费 token + 丢失结果。
+**核心约束**：
+- 与用户交互用中文，简洁专业，避免冗余解释
+- 每个阶段完成前不进入下一阶段
+- 修改前必须读取相关文件，不基于假设动手
 
 ---
 
-## 沟通守则
+## 工作目录
 
-1. 响应以模式标签 `[模式：X]` 开始，初始为 `[模式：研究]`。
-2. 核心工作流严格按 `研究 → 构思 → 计划 → 执行 → 优化 → 评审` 顺序流转。
-3. 每个阶段完成后必须请求用户确认。
-4. 评分低于 7 分或用户未批准时强制停止。
-5. 在需要询问用户时，尽量使用 `AskUserQuestion` 工具进行交互，举例场景：请求用户确认/选择/批准
+通过 Bash 执行 `pwd` 获取当前工作目录的绝对路径。
 
 ---
 
 ## 执行工作流
 
-**任务描述**：$ARGUMENTS
+### Phase 1：需求增强 + 上下文研究
 
-### 🔍 阶段 1：研究与分析
+#### 1.1 Prompt 增强
 
-`[模式：研究]` - 理解需求并收集上下文：
+分析 $ARGUMENTS 的意图、缺失信息、隐含假设，补全为结构化需求（明确目标、技术约束、范围边界、验收标准）。
 
-1. **Prompt 增强**（按 `/ccg:enhance` 的逻辑执行）：分析 $ARGUMENTS 的意图、缺失信息、隐含假设，补全为结构化需求（明确目标、技术约束、范围边界、验收标准），**用增强结果替代原始 $ARGUMENTS，后续调用后端/前端模型 时传入增强后的需求**
-2. **上下文检索**：调用 `{{MCP_SEARCH_TOOL}}`
-3. **需求完整性评分**（0-10 分）：
-   - 目标明确性（0-3）、预期结果（0-3）、边界范围（0-2）、约束条件（0-2）
-   - ≥7 分：继续 | <7 分：⛔ 停止，提出补充问题
+#### 1.2 上下文检索
 
-### 💡 阶段 2：方案构思
+- 用 Glob + Grep 定位关键文件
+- 用 Read 工具读取相关代码（完整定义/签名）
+- 如有 MCP 检索工具（如 `context7`），辅助语义查询
+- 输出：关键文件清单 + 相关符号 + 现有架构概览
 
-`[模式：构思]` - 多模型并行分析：
+#### 1.3 需求对齐
 
-**并行调用**（`run_in_background: true`）：
-- {{BACKEND_PRIMARY}}：使用分析提示词，输出技术可行性、方案、风险
-- {{FRONTEND_PRIMARY}}：使用分析提示词，输出 UI 可行性、方案、体验
+若需求仍有模糊空间，向用户输出引导性问题，直至边界清晰。
 
-用 `TaskOutput` 等待结果。**📌 保存 SESSION_ID**（`CODEX_SESSION` 和 `GEMINI_SESSION`）。
+### Phase 2：规划与方案设计
 
-**务必遵循上方 `多模型调用规范` 的 `重要` 指示**
+#### 2.1 多角度分析
 
-综合两方分析，输出方案对比（至少 2 个方案），等待用户选择。
+从以下维度分析：
+- **技术可行性**：架构影响、依赖、性能
+- **风险识别**：潜在风险与缓解
+- **数据流**：边界条件、错误处理、测试策略
+- **UI/UX**（如涉及前端）：交互、可访问性、视觉
 
-### 📋 阶段 3：详细规划
+#### 2.2 生成实施计划
 
-`[模式：计划]` - 多模型协作规划：
+```markdown
+## 实施计划
 
-**并行调用**（复用会话）：
-- {{BACKEND_PRIMARY}}：使用规划提示词 + `resume $CODEX_SESSION`，输出后端架构
-- {{FRONTEND_PRIMARY}}：使用规划提示词 + `resume $GEMINI_SESSION`，输出前端架构
+### 技术方案
+<方案说明>
 
-用 `TaskOutput` 等待结果。
+### 实施步骤
+1. <步骤 1>
+2. <步骤 2>
+...
 
-**务必遵循上方 `多模型调用规范` 的 `重要` 指示**
+### 关键文件
+| 文件 | 操作 | 说明 |
 
-**Claude 综合规划**：采纳 {{BACKEND_PRIMARY}} 后端规划 + {{FRONTEND_PRIMARY}} 前端规划，用户批准后存入 `.claude/plan/任务名.md`
+### 验收标准
+- [ ] <验收点 1>
+```
 
-### ⚡ 阶段 4：实施
+向用户展示计划，**等待用户确认后**进入 Phase 3。
 
-`[模式：执行]` - 代码开发：
+### Phase 3：实施
 
-- 严格按批准的计划实施
-- 遵循项目现有代码规范
-- 在关键里程碑请求反馈
+按计划逐步实施：
 
-### 🚀 阶段 5：代码优化
+```
+对每个步骤：
+  1. 实施（Edit / Create / MultiEdit）
+  2. 立即验证（lint / typecheck / 局部测试）
+  3. 失败则回退并重新规划
+```
 
-`[模式：优化]` - 多模型并行审查：
+**原则**：
+- 优先 Edit > MultiEdit > Create
+- 与项目代码风格一致
+- 关键改动前 `git stash` 备份
 
-**并行调用**：
-- {{BACKEND_PRIMARY}}：使用审查提示词，关注安全、性能、错误处理
-- {{FRONTEND_PRIMARY}}：使用审查提示词，关注可访问性、设计一致性
+### Phase 4：测试与验证
 
-用 `TaskOutput` 等待结果。整合审查意见，用户确认后执行优化。
+1. 运行项目测试（从 `package.json`/`Makefile` 推断命令）
+2. 运行 typecheck（`tsc --noEmit` / `mypy` / `go vet`）
+3. 运行 lint（`eslint` / `ruff` / `golangci-lint`）
+4. 失败时修复后重测
 
-**务必遵循上方 `多模型调用规范` 的 `重要` 指示**
+### Phase 5：自审与交付
 
-### ✅ 阶段 6：质量审查
+#### 5.1 自审
 
-`[模式：评审]` - 最终评估：
+逐条对照验收标准：
 
-- 对照计划检查完成情况
-- 运行测试验证功能
-- 报告问题与建议
-- 请求最终用户确认
+```markdown
+## ✅ 验收
+
+- [x] 验收点 1
+- [x] 验收点 2
+```
+
+#### 5.2 交付报告
+
+输出：
+- 修改文件清单
+- 测试结果
+- 遗留问题
+- 建议下一步（如 `$zyh-commit` 提交）
 
 ---
 
 ## 关键规则
 
-1. 阶段顺序不可跳过（除非用户明确指令）
-2. 外部模型对文件系统**零写入权限**，所有修改由 Claude 执行
-3. 评分 <7 或用户未批准时**强制停止**
+1. **阶段不可跳跃** – Phase 1-5 顺序执行，每阶段产出验证后才进入下一阶段
+2. **修改透明** – 每次 Edit 前简要说明目的
+3. **测试不可省** – 每次修改后必跑测试
+4. **不擅自提交** – 只输出建议，由用户决定是否调用 `$zyh-commit`

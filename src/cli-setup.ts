@@ -4,7 +4,7 @@ import ansis from 'ansis'
 import { version } from '../package.json'
 import { configMcp } from './commands/config-mcp'
 import { diagnoseMcp, fixMcp } from './commands/diagnose-mcp'
-import { init } from './commands/init'
+import { initSimple } from './commands/init-simple'
 import { showMainMenu } from './commands/menu'
 import { i18n, initI18n } from './i18n'
 import { readCcgConfig } from './utils/config'
@@ -12,7 +12,7 @@ import { readCcgConfig } from './utils/config'
 function customizeHelp(sections: any[]): any[] {
   sections.unshift({
     title: '',
-    body: ansis.cyan.bold(`CCG - Claude + Codex + Gemini v${version}`),
+    body: ansis.cyan.bold(`Codex Workflow v${version}`),
   })
 
   sections.push({
@@ -71,9 +71,17 @@ function customizeHelp(sections: any[]): any[] {
 
 export async function setupCommands(cli: CAC): Promise<void> {
   try {
-    const config = await readCcgConfig()
-    const defaultLang = config?.general?.language || 'zh-CN'
-    await initI18n(defaultLang)
+    // 尝试从任意已安装的前缀读取语言配置
+    const { detectInstalledPrefixes } = await import('./utils/config')
+    const prefixes = await detectInstalledPrefixes()
+    if (prefixes.length > 0) {
+      const config = await readCcgConfig(prefixes[0])
+      const defaultLang = config?.general?.language || 'zh-CN'
+      await initI18n(defaultLang)
+    }
+    else {
+      await initI18n('zh-CN')
+    }
   }
   catch {
     await initI18n('zh-CN')
@@ -90,24 +98,21 @@ export async function setupCommands(cli: CAC): Promise<void> {
       await showMainMenu()
     })
 
-  // Init command
+  // Init command (使用简化版)
   cli
     .command('init', i18n.t('cli:help.commandDescriptions.initConfig'))
     .alias('i')
     .option('--lang, -l <lang>', `${i18n.t('cli:help.optionDescriptions.displayLanguage')} (zh-CN, en)`)
+    .option('--prefix, -p <prefix>', '命令前缀 (例如: zyh, dev, ai)')
     .option('--force, -f', i18n.t('cli:help.optionDescriptions.forceOverwrite'))
     .option('--skip-prompt, -s', i18n.t('cli:help.optionDescriptions.skipAllPrompts'))
-    .option('--skip-mcp', 'Skip MCP configuration (used during update)')
-    .option('--frontend, -F <models>', i18n.t('cli:help.optionDescriptions.frontendModels'))
-    .option('--backend, -B <models>', i18n.t('cli:help.optionDescriptions.backendModels'))
-    .option('--mode, -m <mode>', i18n.t('cli:help.optionDescriptions.collaborationMode'))
-    .option('--workflows, -w <workflows>', i18n.t('cli:help.optionDescriptions.workflows'))
-    .option('--install-dir, -d <path>', i18n.t('cli:help.optionDescriptions.installDir'))
+    .option('--lite-mode', '轻量模式（减少功能）')
+    .option('--mcp-provider <provider>', 'MCP 工具提供方 (ace-tool, fast-context, skip)')
     .action(async (options: CliOptions) => {
       if (options.lang) {
         await initI18n(options.lang)
       }
-      await init(options)
+      await initSimple(options)
     })
 
   // Diagnose MCP command

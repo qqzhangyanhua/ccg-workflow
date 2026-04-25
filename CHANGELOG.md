@@ -7,6 +7,43 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [3.0.0] - 2026-04-25 - Codex-only Refactor
+
+### 🏗 重大架构调整
+
+工具定位从「Claude + Codex + Gemini 多模型协作」收敛为「**纯 Codex CLI 增强工具**」。所有多模型协作、codeagent-wrapper、Agent Teams 相关功能移除。
+
+### ✨ 新功能
+
+- **可配置前缀**：通过 `--prefix <name>`（默认 `codex`）支持多份独立配置，命名空间隔离。
+- **扁平 Skill 安装**：所有命令/技能改写到 `~/.agents/skills/{prefix}-{name}/SKILL.md`，对齐 Codex 真实发现机制。
+- **隔离配置目录**：每个前缀拥有独立 `~/.codex/.{prefix}/`（config.toml / prompts / plans / backup）。
+
+### 🗑 移除
+
+- `templates/prompts/{claude,gemini}/`（Claude / Gemini 专家提示词）
+- `templates/output-styles/`（8 种输出风格）
+- `templates/commands/agents/`（7 个子智能体）
+- `templates/commands/{execute,frontend,team,team-*}.md`（多模型工作流命令）
+- `codeagent-wrapper` 二进制依赖与所有运行时调用
+- `src/commands/init.ts`（1212 行的多模型 init），统一用 `init-simple.ts`
+- 模型路由配置（菜单 `6. 配置模型路由`、`configModelRouting` 函数、`routing` 配置字段）
+- `syncMcpToGemini`：退化为 no-op stub
+
+### 🔄 变更
+
+- **22 个命令模板纯 Codex 化**：`plan / codex-exec / workflow / analyze / debug / optimize / test / review / feat / backend / init / spec-init / spec-research / spec-plan / spec-impl / spec-review` 等全部去除 wrapper 调用，改为 `codex` 直调。
+- **`installer.ts` 重构**：`getAgentsSkillsDir() → ~/.agents/skills/`；新增 `commandTemplateToSkill()`、`sanitizeSkillFrontmatter()`，自动剥离 CCG 私有 frontmatter（`user-invocable` / `disable-model-invocation` / `license` / `compatibility`）。
+- **`installer-template.ts` 简化**：从 ~200 行降到 ~90 行，仅保留 MCP 注入与 `~/.codex` 路径替换；移除 `FRONTEND_PRIMARY` / `BACKEND_PRIMARY` / `GEMINI_MODEL_FLAG` / `LITE_MODE_FLAG` 等多模型变量。
+- **`menu.ts` 收敛**：去掉模型路由配置项，所有 `readCcgConfig()` 调用统一通过 `getActivePrefix()` 提供 prefix；`update.ts` 同步处理。
+- **测试集合精简**：删除 `installer.test.ts` / `installWorkflows.test.ts` / `injectConfigVariables.test.ts`（已过时的多模型测试），重写 `config.test.ts` 适配新 API；`typecheck` + `build` + `test` 35/35 全绿。
+
+### 📦 验证
+
+- 端到端编程式安装通过：`init({ prefix: 'zyh', skipPrompt: true, force: true })` 成功落位 59 个 `zyh-*` SKILL.md 到 `~/.agents/skills/`。
+
+---
+
 ## [2.1.16] - 2026-04-10
 
 ### ✨ 新功能

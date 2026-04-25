@@ -9,7 +9,12 @@ import { homedir } from 'node:os'
 import { join } from 'pathe'
 import { checkForUpdates, compareVersions } from '../utils/version'
 import { showBinaryDownloadWarning, verifyBinary } from '../utils/installer'
-import { readCcgConfig, writeCcgConfig } from '../utils/config'
+import { detectInstalledPrefixes, readCcgConfig, writeCcgConfig } from '../utils/config'
+
+async function getActivePrefix(): Promise<string> {
+  const prefixes = await detectInstalledPrefixes()
+  return prefixes[0] || 'zyh'
+}
 import { migrateToV1_4_0, needsMigration } from '../utils/migration'
 import { i18n } from '../i18n'
 
@@ -29,7 +34,8 @@ export async function update(): Promise<void> {
     const { hasUpdate, currentVersion, latestVersion } = await checkForUpdates()
 
     // Check if local workflow version differs from running version
-    const config = await readCcgConfig()
+    const prefix = await getActivePrefix()
+    const config = await readCcgConfig(prefix)
     const localVersion = config?.general?.version || '0.0.0'
     const needsWorkflowUpdate = compareVersions(currentVersion, localVersion) > 0
 
@@ -370,7 +376,8 @@ async function performUpdate(fromVersion: string, toVersion: string, isNewVersio
       spinner.succeed(i18n.t('update:installDone'))
 
       // Read updated config to display installed commands
-      const config = await readCcgConfig()
+      const prefix = await getActivePrefix()
+      const config = await readCcgConfig(prefix)
       if (config?.workflows?.installed) {
         console.log()
         console.log(ansis.cyan(i18n.t('update:installed', { count: config.workflows.installed.length })))

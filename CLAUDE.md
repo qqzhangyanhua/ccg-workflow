@@ -1,14 +1,26 @@
 # skills-v2 (CCG Multi-Model Collaboration System)
 
-> [根目录](../CLAUDE.md) > **skills-v2**
+> [根目录](../CLAUDE.md) > **codex-workflow**
 
-**Last Updated**: 2026-04-10 (v2.1.16)
+**Last Updated**: 2026-04-25 (Codex-only refactor)
 
 ---
 
 ## 变更记录 (Changelog)
 
 > 完整变更历史请查看 [CHANGELOG.md](./CHANGELOG.md)
+
+### 2026-04-25 (Codex-only refactor)
+- 🏗 **架构大重构：Codex 专属**：移除 Claude/Gemini 多模型协作与 codeagent-wrapper 依赖，定位为纯 Codex CLI 增强工具
+- 🏗 **可配置前缀**：通过 `--prefix <name>`（默认 `codex`）实现命名空间隔离，多份配置共存
+- 🏗 **Skill 安装路径迁移**：所有命令/技能改写到 `~/.agents/skills/{prefix}-{name}/SKILL.md`（扁平结构，对齐 Codex 真实发现机制）
+- 🗑 **删除多模型素材**：`prompts/{claude,gemini}/`、`output-styles/`、`commands/agents/`、`commands/{execute,frontend,team,team-*}.md` 全部移除
+- 🔄 **22 个命令模板纯 Codex 化**：去除 codeagent-wrapper 调用与多模型并行片段，配置目录改为 `~/.codex/.{prefix}/`
+- 🔄 **`installer-template.ts` 简化**：从 ~200 行降到 ~90 行，仅保留 MCP 注入与路径替换；`syncMcpToGemini` 退化为 no-op
+- 🔄 **CLI 入口收敛**：删除老 `init.ts`（1212 行），统一用 `init-simple.ts`；`menu.ts` 移除模型路由配置项
+- ✅ **测试集合精简**：删除多模型相关 3 个旧测试文件，重写 `config.test.ts`，typecheck/build/test 全绿（35/35）
+
+### 历史变更（v2.x 多模型时代）
 
 ### 2026-04-10 (v2.1.16)
 - ✨ **Init 交互状态机**：`init` 重构为状态机，每步首个 list 内嵌 `← 返回上一步` 和 `× 取消` 哨兵；Step 3 MCP 因首 prompt 是 checkbox，加前导 list 守门；解决"填错要 Ctrl+C 全部重来"痛点
@@ -214,18 +226,16 @@
 
 ## 模块职责
 
-**CCG (Claude + Codex + Gemini)** - 多模型协作系统的核心实现，提供：
+**Codex Workflow** - 纯 Codex CLI 增强工具，提供：
 
-1. **多模型协作编排**：可配置路由 Gemini（前端）+ Codex（后端）+ Claude（编排），v2.1.0+ 支持切换
-2. **29 个斜杠命令**：开发工作流 + Git 工具 + 项目管理 + OPSX + Agent Teams + Codex 执行 + Prompt 增强 + Skill Registry 自动生成
-3. **19 个专家提示词**：Claude 6 个 + Codex 6 个 + Gemini 7 个
-4. **7 个子智能体**：planner / ui-ux-designer / init-architect / get-current-datetime / team-architect / team-qa / team-reviewer
-5. **Skill Registry**：SKILL.md frontmatter 驱动，user-invocable 技能自动生成 slash commands
-6. **100+ 技能文件**：6 质量关卡 + 10 域知识秘典（61 文件）+ 20 impeccable 工具 + scrapling + override-refusal
-7. **跨平台 CLI 工具**：一键安装（支持 macOS、Linux、Windows）
-8. **MCP 集成**：fast-context（推荐）/ ace-tool / ContextWeaver + context7（自动安装）+ Codex & Gemini MCP 同步
-9. **Agent Teams 并行实施**：Team 系列 5 个命令（含统一工作流），spawn Builder teammates 并行写代码
-10. **8 种输出风格**：默认 + 专业工程师 + 猫娘 + 老王 + 大小姐 + 邪修 + 冷刃简报 + 铁律军令 + 祭仪长卷
+1. **可配置前缀**：通过 `--prefix <name>`（默认 `codex`）实现命名空间隔离，多份配置共存
+2. **22 个斜杠命令**：开发工作流 + Git 工具 + 项目管理 + OPSX 封装 + Codex 执行 + Prompt 增强
+3. **6 个 Codex 专家提示词**：analyzer / architect / debugger / optimizer / reviewer / tester
+4. **100+ 技能文件**：质量关卡 + 10 大域知识秘典 + impeccable 工具 + scrapling + override-refusal
+5. **扁平 Skill 安装**：所有命令/技能写入 `~/.agents/skills/{prefix}-{name}/SKILL.md`（对齐 Codex 真实发现机制）
+6. **配置目录隔离**：每个前缀独立 `~/.codex/.{prefix}/`（config.toml / prompts / plans / backup）
+7. **跨平台 CLI 工具**：一键安装（macOS / Linux / Windows）
+8. **MCP 集成**：fast-context / ace-tool / ContextWeaver + context7 同步到 Codex
 
 ---
 
@@ -234,8 +244,7 @@
 | 子模块 | 文档 | 职责 |
 |--------|------|------|
 | TypeScript CLI 源码 | [src/CLAUDE.md](./src/CLAUDE.md) | CLI 主入口、命令实现、安装器、i18n、工具链 |
-| 模板文件 | [templates/CLAUDE.md](./templates/CLAUDE.md) | 斜杠命令、提示词、子智能体、技能、规则模板 |
-| codeagent-wrapper | [codeagent-wrapper/CLAUDE.md](./codeagent-wrapper/CLAUDE.md) | Go 二进制包装器，多模型调用桥接，v5.10.0 |
+| 模板文件 | [templates/CLAUDE.md](./templates/CLAUDE.md) | 斜杠命令、提示词、技能、规则模板 |
 
 ---
 
